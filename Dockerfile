@@ -1,5 +1,4 @@
-# Base image: PHP 8.4 on Alpine 3.24. Floating tag, so rebuilds pick up
-# alpine-php-webserver's PHP security releases (Alpine 3.23 lags on them).
+# Use a floating base image tag to pick up PHP security updates on rebuilds.
 FROM ghcr.io/erseco/alpine-php-webserver:3.25-php84
 
 LABEL maintainer="Ernesto Serrano <info@ernesto.es>"
@@ -33,7 +32,7 @@ RUN apk add --no-cache \
     php84-zip \
     dcron \
     libcap && \
-# Install Composer manually (latest version compatible with PHP 8.4)
+# Install the latest Composer version compatible with the selected PHP version
     curl -sS https://getcomposer.org/installer | php84 -d allow_url_fopen=1 && \
     mv composer.phar /usr/local/bin/composer && \
     chmod +x /usr/local/bin/composer && \
