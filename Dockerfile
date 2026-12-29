@@ -2,6 +2,7 @@
 # which Dependabot updates. It is only PHP, so it is installed once, on the machine that builds,
 # for every platform, and the PHP of that machine does not matter.
 FROM --platform=$BUILDPLATFORM composer:2 AS mysql-sqlite-bridge
+WORKDIR /app
 COPY mysql-sqlite-bridge/ ./
 RUN composer install --no-dev --no-interaction --no-progress --ignore-platform-reqs
 
