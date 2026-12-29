@@ -14,6 +14,44 @@ check_db_availability() {
     echo "\nDatabase $db_host:$db_port is ready."
 }
 
+# SQLite (experimental): FacturaScripts keeps using its MySQL engine. The mysqli class that it
+# finds is not the one of the extension, but the one of MySQL SQLite Bridge, which takes the
+# path of a SQLite file as the host.
+configure_sqlite() {
+    DB_HOST="${DB_SQLITE_PATH:-/var/www/html/volume/db/facturascripts.sqlite}"
+    case "$DB_HOST" in
+        */../*) echo "ERROR: DB_SQLITE_PATH must not have '..': $DB_HOST" >&2; exit 1 ;;
+        # Not in the rest of the volume: Plugins and MyFiles are served to the browser.
+        /var/www/html/volume/db/?*) ;;
+        *) echo "ERROR: DB_SQLITE_PATH must be a file inside /var/www/html/volume/db: $DB_HOST" >&2; exit 1 ;;
+    esac
+    if [ "$(php84 -r 'echo PHP_INT_SIZE;')" != 8 ]; then
+        echo "ERROR: DB_TYPE=sqlite needs a 64-bit platform." >&2
+        exit 1
+    fi
+    echo "Configuring FacturaScripts for SQLite at $DB_HOST..."
+
+    rm -f /etc/php84/conf.d/*_mysqli.ini
+    echo 'auto_prepend_file = /opt/mysql-sqlite-bridge/mysqli.php' > /etc/php84/conf.d/mysql-sqlite-bridge.ini
+
+    # With this journal, which the file remembers, pages can be read while another process writes.
+    mkdir -p "$(dirname "$DB_HOST")"
+    php84 -r '(new PDO("sqlite:" . $argv[1]))->exec("PRAGMA journal_mode = WAL");' "$DB_HOST"
+
+    # No server asks for a password, but FacturaScripts takes it as a secret: whoever knows it
+    # can change the one of any user from the login page, and it signs the links to MyFiles.
+    # So each site has a random one, kept next to its database.
+    if [ -z "${DB_PASSWORD:-}" ]; then
+        local secret="/var/www/html/volume/db/.db_password"
+        [ -s "$secret" ] || (umask 077 && php84 -r 'echo bin2hex(random_bytes(32));' > "$secret")
+        DB_PASSWORD=$(cat "$secret")
+    fi
+    DB_TYPE=mysql
+    DB_PORT=0
+    DB_NAME=facturascripts
+    DB_USER=sqlite
+}
+
 create_folders() {
     echo "Creating necessary folders..."
 
@@ -292,8 +330,11 @@ rebuild_facturascripts() {
 
 echo "=== FacturaScripts Entrypoint start ==="
 
-# Wait for database if DB_HOST is set
-[ -n "${DB_HOST:-}" ] && check_db_availability "$DB_HOST" "${DB_PORT:-3306}"
+if [ "${DB_TYPE:-}" = "sqlite" ]; then
+    configure_sqlite
+elif [ -n "${DB_HOST:-}" ]; then
+    check_db_availability "$DB_HOST" "${DB_PORT:-3306}"
+fi
 
 # Execute pre-configure commands if the variable is set
 if [ -n "${PRE_CONFIGURE_COMMANDS:-}" ]; then

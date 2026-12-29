@@ -1,3 +1,10 @@
+# MySQL SQLite Bridge, for DB_TYPE=sqlite. The version is in mysql-sqlite-bridge/composer.lock,
+# which Dependabot updates. It is only PHP, so it is installed once, on the machine that builds,
+# for every platform, and the PHP of that machine does not matter.
+FROM --platform=$BUILDPLATFORM composer:2 AS mysql-sqlite-bridge
+COPY mysql-sqlite-bridge/ ./
+RUN composer install --no-dev --no-interaction --no-progress --ignore-platform-reqs
+
 # Use a floating base image tag to pick up PHP security updates on rebuilds.
 FROM ghcr.io/erseco/alpine-php-webserver:3.25-php84
 
@@ -23,6 +30,7 @@ RUN apk add --no-cache \
     php84-pdo \
     php84-pdo_mysql \
     php84-pdo_pgsql \
+    php84-pdo_sqlite \
     php84-pgsql \
     php84-soap \
     php84-tokenizer \
@@ -75,6 +83,9 @@ RUN set -x && \
     # Verify that the download and extraction was successful
     test -f /var/www/html/vendor/autoload.php || \
       (echo "ERROR: vendor/autoload.php not found. FacturaScripts build '${FS_VERSION}' may not exist." && exit 1)
+
+# Without DB_TYPE=sqlite nothing loads it (see 02-configure-facturascripts.sh)
+COPY --from=mysql-sqlite-bridge /app/vendor/erseco/mysql-sqlite-bridge /opt/mysql-sqlite-bridge
 
 # Copy custom entrypoint scripts
 COPY --chown=nobody rootfs/ /
