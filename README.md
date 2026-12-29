@@ -19,6 +19,7 @@ Repository: https://github.com/erseco/alpine-facturascripts
 - **Unattended Installation** - skip the web installer with environment variables
 - **Wizard Auto-Completion** - fully configures company, models, and accounting plan on first boot
 - **Seed Data Loading** - pre-populate suppliers, products, etc. from a JSON file via `FS_SEED_FILE`
+- **SQLite (experimental)** - a whole FacturaScripts in one container, without a database service, for development, demos and CI
 - **Automatic Plugin Installation** - install plugins on first startup via `FS_PLUGINS`
 - **Automatic Cron Tasks** - hourly scheduled tasks via dcron (can be disabled)
 - **Configurable** via environment variables (see Configuration section)
@@ -166,7 +167,7 @@ You can configure the container using the following environment variables in you
 
 | Variable Name   | Description                      | Default   |
 |-----------------|----------------------------------|-----------|
-| `DB_TYPE`       | Database type (mysql/postgresql) | `mysql`   |
+| `DB_TYPE`       | Database type (`mysql`, `postgresql` or [`sqlite`](#sqlite-experimental)) | `mysql`   |
 | `DB_HOST`       | Database host                    | `null`    |
 | `DB_PORT`       | Database port                    | `3306`    |
 | `DB_USER`       | Database user                    | `null`    |
@@ -605,6 +606,30 @@ FacturaScripts supports the following databases:
 - PostgreSQL
 
 To use PostgreSQL, change the `DB_TYPE` environment variable to `postgresql` and adjust the connection parameters accordingly.
+
+### SQLite (experimental)
+
+> [!WARNING]
+> For development, demos and CI only. FacturaScripts supports MySQL/MariaDB and PostgreSQL, and SQLite allows a single writer at a time.
+
+With `DB_TYPE: sqlite`, FacturaScripts keeps its data in a SQLite file in the volume, so one container is all you need:
+
+```bash
+docker run -d -p 8080:8080 \
+  -e DB_TYPE=sqlite \
+  -e FS_INITIAL_USER=admin \
+  -e FS_INITIAL_PASS=Admin1234 \
+  -v facturascripts_data:/var/www/html/volume \
+  erseco/alpine-facturascripts
+```
+
+How it works:
+
+- FacturaScripts has no SQLite support of its own, and the image does not change its code. It uses its MySQL engine, and [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge) takes the place of PHP's `mysqli` extension, for the plugins too. With MySQL, MariaDB or PostgreSQL the image uses PHP's own extensions.
+- The file is `/var/www/html/volume/db/facturascripts.sqlite`. `DB_SQLITE_PATH` changes it, always inside `/var/www/html/volume/db`, which nginx does not serve.
+- `DB_HOST`, `DB_PORT`, `DB_NAME` and `DB_USER` are ignored. FacturaScripts uses `DB_PASSWORD` as a secret, also to recover the password of a user from the login page. If it is empty, each site gets a random one, in `volume/db/.db_password`. `FS_PLUGINS`, `FS_SEED_FILE` and the cron tasks work as usual.
+
+Limitations: it needs a 64-bit platform (not `arm/v6` nor `arm/v7`), there is no migration between SQLite and the other databases, and some answers are not the ones of MySQL. See the [known differences](https://github.com/erseco/mysql-sqlite-bridge/blob/main/docs/known-differences.md).
 
 ## Security Considerations
 

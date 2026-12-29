@@ -24,6 +24,21 @@ services:
     depends_on:
       - mariadb
 
+  # The same image on SQLite (experimental), with no database service
+  app-sqlite:
+    build:
+      context: .
+      args:
+        FS_VERSION: ${FS_VERSION:-stable}
+    environment:
+      DB_TYPE: sqlite
+      FS_INITIAL_USER: admin
+      FS_INITIAL_PASS: Admin1234
+      FS_COMPANY_NAME: "SQLite Company"
+      FS_PLUGINS: "${TEST_FS_PLUGINS-verifactu}"
+    volumes:
+      - sqlite_volume:/var/www/html/volume
+
   mariadb:
     image: mariadb:lts
     environment:
@@ -37,8 +52,13 @@ services:
     image: alpine:latest
     depends_on:
       - app
+      - app-sqlite
     environment:
       - SOURCE_BRANCH
     command: /tmp/run_tests.sh
     volumes:
       - "./run_tests.sh:/tmp/run_tests.sh:ro"
+      - "sqlite_volume:/sqlite:ro"
+
+volumes:
+  sqlite_volume:
