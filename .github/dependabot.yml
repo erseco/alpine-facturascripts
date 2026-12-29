@@ -14,9 +14,3 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-
-  # MySQL SQLite Bridge, for DB_TYPE=sqlite
-  - package-ecosystem: "composer"
-    directory: "/mysql-sqlite-bridge"
-    schedule:
-      interval: "weekly"
